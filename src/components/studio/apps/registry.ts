@@ -3,10 +3,11 @@
  * `src/app/studio/(panel)/` and add an entry here: the Apps page and the sidebar
  * highlight both read this list.
  */
-import { Palette, Timer, type LucideIcon } from "lucide-react";
+import { LifeBuoy, Palette, Timer, type LucideIcon } from "lucide-react";
 import { api as colorTapApi, type Status as ColorTapStatus } from "../colortap/api";
+import { api as fileFlowApi, type RequestsResponse } from "../fileflow/api";
 import { api as quizMasterApi, type Status as QuizStatus } from "../quizmaster/api";
-import { colorTapStatus, quizMasterStatus, type AppStatus } from "./status";
+import { colorTapStatus, fileFlowStatus, quizMasterStatus, type AppStatus } from "./status";
 
 export interface StudioApp {
   name: string;
@@ -31,5 +32,12 @@ export const APPS: StudioApp[] = [
     href: "/studio/colortap",
     icon: Palette,
     loadStatus: async () => colorTapStatus(await colorTapApi<ColorTapStatus>("/status")),
+  },
+  {
+    name: "FileFlow",
+    description: "Support requests from the app: read them, set their status and reply.",
+    href: "/studio/fileflow",
+    icon: LifeBuoy,
+    loadStatus: async () => fileFlowStatus(await fileFlowApi<RequestsResponse>("/requests")),
   },
 ];
