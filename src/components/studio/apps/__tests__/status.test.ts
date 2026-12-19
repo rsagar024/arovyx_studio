@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Status as ColorTapStatus } from "../../colortap/api";
+import type { RequestsResponse } from "../../fileflow/api";
 import type { Status as QuizStatus } from "../../quizmaster/api";
-import { colorTapStatus, quizMasterStatus } from "../status";
+import { colorTapStatus, fileFlowStatus, quizMasterStatus } from "../status";
 
 const NOW = "2026-11-05T10:00:00.000Z";
 const LATER = "2026-11-05T20:00:00.000Z";
@@ -128,5 +129,46 @@ describe("colorTapStatus", () => {
     ];
     expect(colorTapStatus(colorTap({ runs })).lastRun).toEqual({ status: "succeeded", at: NOW });
     expect(colorTapStatus(colorTap()).lastRun).toBeNull();
+  });
+});
+
+describe("fileFlowStatus", () => {
+  const request = (status: string, createdAt: string | null = NOW) =>
+    ({ status, createdAt }) as unknown as RequestsResponse["requests"][number];
+  const ff = (requests: RequestsResponse["requests"], keyProblem: string | null = null): RequestsResponse => ({
+    projectId: "file-flow-e29db",
+    keyProblem,
+    requests,
+  });
+
+  it("needs attention without a usable key", () => {
+    expect(fileFlowStatus(ff([], "Set FILEFLOW_FIREBASE_SERVICE_ACCOUNT"))).toMatchObject({
+      tone: "attention",
+      label: "Needs attention",
+    });
+  });
+
+  it("counts pending requests first", () => {
+    expect(fileFlowStatus(ff([request("pending"), request("inProgress"), request("pending")]))).toMatchObject({
+      tone: "due",
+      label: "2 pending",
+    });
+  });
+
+  it("shows requests in progress when none is pending", () => {
+    expect(fileFlowStatus(ff([request("inProgress"), request("success")]))).toMatchObject({
+      tone: "running",
+      label: "1 in progress",
+    });
+  });
+
+  it("is idle when every request is closed, and notes the total", () => {
+    const status = fileFlowStatus(ff([request("success"), request("rejected")]));
+    expect(status).toMatchObject({ tone: "idle", label: "No open requests", lastRun: null });
+    expect(status.note).toMatch(/^2 requests · newest /);
+  });
+
+  it("notes no newest time when there is no request", () => {
+    expect(fileFlowStatus(ff([])).note).toBe("0 requests");
   });
 });

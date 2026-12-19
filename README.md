@@ -69,6 +69,7 @@ npm start
 | `QUIZMASTER_VERIFY_MODEL` | no | First-choice NIM model that cross-checks answers. **Must be a different model family** from the generator. Default `mistralai/mistral-large-4-1t-a52b`, asked together with `google/gemma-4-31b-it`; the first answer wins. |
 | `QUIZMASTER_TRANSLATE_MODEL` | no | First-choice NIM model for the Hindi and Hinglish versions. Default `nvidia/nemotron-3.5-super-vl-120b-a12b`. If a model errors or hasn't answered after 45 s, a call also asks the next in `MODEL_POOL` (`src/lib/quizmaster/nimClient.ts`) and takes the first answer; the verifier never uses a family that wrote the questions. |
 | `COLORTAP_FIREBASE_SERVICE_ACCOUNT` | for Color Tap | Firebase Admin SDK key JSON of the Color Tap project (`color-tap-c06bf`), **on one line**, with the Firebase Authentication Admin role. Server-only. A key for any other project is refused. Without it, Studio → Color Tap can't run. |
+| `FILEFLOW_FIREBASE_SERVICE_ACCOUNT` | for FileFlow | Firebase Admin SDK key JSON of the FileFlow project (`file-flow-e29db`), **on one line**, with the **Cloud Datastore User** role. Server-only. A key for any other project is refused. Without it, Studio → FileFlow only shows a setup note. |
 
 Generate a strong JWT secret with:
 
@@ -128,6 +129,7 @@ Sign in with the value of `ADMIN_SECRET_KEY`. The session is an HTTP-only signed
 - **Messages:** inbox with read/unread, detail view, reply by email, delete
 - **Quiz Master:** runs the Quiz Master Android app's server jobs (question bank, daily quiz, pushes, weekly summary, guest cleanup) from a countdown in the tab. See [Quiz Master automation](#quiz-master-automation).
 - **Color Tap:** deletes the Color Tap game's stale guest accounts from Firebase Auth. See [Color Tap guest cleanup](#color-tap-guest-cleanup).
+- **FileFlow:** the FileFlow app's support requests: read them, set their status and reply. See [FileFlow support requests](#fileflow-support-requests).
 - **Settings:** site name, owner name, tagline, bio, email, socials, avatar and résumé, live on the public site as soon as you save. **Hero showcase:** pick up to 3 projects (and their order) for the floating cards beside the home page title; with none picked, the latest 3 published are shown. **Featured projects:** pick up to 6 projects (and their order) for the home page grid; with none picked, the 6 newest published are shown.
 
 Every AI call (generate or improve, success or failure) is logged to the `AiLog` table and shown on Overview.
@@ -159,6 +161,7 @@ All `/api/admin/*` routes require the admin session cookie (checked by middlewar
 | `GET` | `/api/admin/colortap/runs/[id]` | Run and log lines (`?after=` for new ones) |
 | `POST` | `/api/admin/colortap/runs/[id]/tick` | One bounded slice of work (≤ 240 s); returns `{ status, done, pages, counts }` |
 | `POST` | `/api/admin/colortap/runs/[id]/cancel` | Cancel a running run |
+| `GET` / `PATCH` | `/api/admin/fileflow/requests` | Every FileFlow support request, newest first, plus the key check / `{ path, status?, adminReply? }` for one request |
 | `POST` | `/api/contact` | Public contact form |
 | `GET` | `/api/projects` | Public list, `?category=&q=` (drafts only for admins) |
 
@@ -248,6 +251,20 @@ Studio → **Color Tap** deletes stale guest accounts from the Firebase Auth of 
 
 ---
 
+## FileFlow support requests
+
+Studio → **FileFlow** lists the support requests users raise in the FileFlow app (You → Help & support → Raise a request), stored in the app's own Firestore (project `file-flow-e29db`). The code is self-contained: `src/lib/fileflow/` and `src/components/studio/fileflow/`.
+
+**What it shows.** Every request, newest first, filtered by status (Open = pending or in progress) and searchable: subject, message, category, app and system version, device, and the account (the first characters of its owner key; every request from one FileFlow account shares it). Requests sent by old app versions (`support_users/…`) are marked *old path*: the app can no longer read them, so a reply there never reaches the user.
+
+**What it changes.** Only `status` (Pending, In progress, Rejected, Resolved), `adminReply` (empty removes it) and `updatedAt`. The app's rules let clients only create pending requests, so Studio (Admin SDK) replaces the Firebase console for this; the user sees the change live in "My requests". Nothing is deleted.
+
+**Reads.** Opening the tab or the Apps page reads every request once (one Firestore read each, on FileFlow's quota, not the site's); a save reads the one request back.
+
+**Setup.** In the `file-flow-e29db` project, create a service account with the **Cloud Datastore User** role, then `jq -c . key.json | gh secret set FILEFLOW_FIREBASE_SERVICE_ACCOUNT` and redeploy. The deploy fails if the key is for another project.
+
+---
+
 ## Live deployment
 
 The live site runs on **Vercel** (hosting + serverless functions) with a **Firestore** database (Firebase project `arovyx-studio`, free Spark plan, region asia-south1). **Every merge (or push) to `master` deploys automatically** via GitHub Actions. You never deploy by hand.
@@ -303,6 +320,7 @@ Stored in GitHub → repo **Settings → Secrets and variables → Actions**.
 | `QUIZMASTER_FIREBASE_PROJECT_ID` | variable | Quiz Master Firebase project | `gh variable set QUIZMASTER_FIREBASE_PROJECT_ID --body quizmaster-3be48` |
 | `QUIZMASTER_GEN_MODEL`, `QUIZMASTER_VERIFY_MODEL`, `QUIZMASTER_TRANSLATE_MODEL` | variable | Quiz Master NIM models (optional) | `gh variable set QUIZMASTER_GEN_MODEL --body <model>`; the verifier must be another model family |
 | `COLORTAP_FIREBASE_SERVICE_ACCOUNT` | secret | Color Tap Firebase Admin SDK key JSON, one line (optional) | `jq -c . key.json | gh secret set COLORTAP_FIREBASE_SERVICE_ACCOUNT`, then redeploy |
+| `FILEFLOW_FIREBASE_SERVICE_ACCOUNT` | secret | FileFlow Firebase Admin SDK key JSON, one line (optional) | `jq -c . key.json | gh secret set FILEFLOW_FIREBASE_SERVICE_ACCOUNT`, then redeploy |
 
 `gh secret set NAME` with no `--body` prompts for the value, so it never lands in your shell history. Secret values can't be read back from GitHub, so keep your admin password in a password manager.
 

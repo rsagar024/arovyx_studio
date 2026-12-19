@@ -123,6 +123,23 @@ jobs:
           fi
           echo "Color Tap Firebase key OK (project $project)"
 
+      # Studio → FileFlow: the same check. The tab changes what FileFlow's
+      # users see, so a key for any other project fails the deploy.
+      - name: Check FileFlow Firebase key
+        env:
+          FILEFLOW_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FILEFLOW_FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FILEFLOW_FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::warning::FILEFLOW_FIREBASE_SERVICE_ACCOUNT is not set: Studio → FileFlow can't read support requests"
+            exit 0
+          fi
+          project=$(printf '%s' "$FILEFLOW_FIREBASE_SERVICE_ACCOUNT" | jq -er 'select(.type == "service_account" and (.private_key | length) > 0 and (.client_email | length) > 0) | .project_id') \
+            || { echo "::error::FILEFLOW_FIREBASE_SERVICE_ACCOUNT is not a valid service-account key JSON (paste it on one line: jq -c . key.json | gh secret set FILEFLOW_FIREBASE_SERVICE_ACCOUNT)"; exit 1; }
+          if [ "$project" != "file-flow-e29db" ]; then
+            echo "::error::the FileFlow key is for project $project, not file-flow-e29db"; exit 1
+          fi
+          echo "FileFlow Firebase key OK (project $project)"
+
       # Uses the Vercel REST API (upsert) rather than `vercel env add`, whose
       # generic "Could not retrieve Project Settings" error hid the real cause
       # in CI. Any failure here prints the actual HTTP status + API message.
@@ -147,6 +164,8 @@ jobs:
           QUIZMASTER_TRANSLATE_MODEL: ${{ vars.QUIZMASTER_TRANSLATE_MODEL }}
           # Studio → Color Tap (optional: the tab can't run without the key)
           COLORTAP_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.COLORTAP_FIREBASE_SERVICE_ACCOUNT }}
+          # Studio → FileFlow (optional: the tab shows a setup note without the key)
+          FILEFLOW_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FILEFLOW_FIREBASE_SERVICE_ACCOUNT }}
           # Vercel Cron sends it as a Bearer token to /api/cron/sync-projects (optional:
           # without it the daily project sync is refused and only an admin can run it)
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
@@ -157,7 +176,7 @@ jobs:
                       ADMIN_SECRET_KEY ADMIN_JWT_SECRET NEXT_PUBLIC_SITE_URL \
                       QUIZMASTER_FIREBASE_SERVICE_ACCOUNT QUIZMASTER_FIREBASE_PROJECT_ID \
                       QUIZMASTER_GEN_MODEL QUIZMASTER_VERIFY_MODEL QUIZMASTER_TRANSLATE_MODEL \
-                      COLORTAP_FIREBASE_SERVICE_ACCOUNT CRON_SECRET; do
+                      COLORTAP_FIREBASE_SERVICE_ACCOUNT FILEFLOW_FIREBASE_SERVICE_ACCOUNT CRON_SECRET; do
             value="${!name}"
             [ -z "$value" ] && { echo "skip $name (not set; app default applies)"; continue; }
             # GitHub Secrets → "sensitive" (encrypted, never readable back; runtime-only).
