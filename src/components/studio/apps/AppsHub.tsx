@@ -83,7 +83,9 @@ function AppCard({ app }: { app: StudioApp }) {
           </div>
           {state.kind === "ready" && (
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--muted)]">
-              {lastRun ? (
+              {state.status.note ? (
+                state.status.note
+              ) : lastRun ? (
                 <>
                   Last run
                   <Badge className={STATUS_STYLE[lastRun.status] ?? NEUTRAL_BADGE}>{lastRun.status}</Badge>
